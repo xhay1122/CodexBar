@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   proof:
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -56,6 +56,7 @@ jobs:
             for i in {1..15}; do test -s "$REGION" && break; sleep 1; done
             test -s "$REGION"
             screencapture -x -R"$(cat "$REGION")" "proof/$mode.png"
+            echo "PNG-$mode=$(base64 -i proof/$mode.png)"
             kill "$pid"
             wait "$pid" || true
           done
