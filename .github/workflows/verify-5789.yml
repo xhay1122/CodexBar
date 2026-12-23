@@ -1,0 +1,16 @@
+name: Check menu bar capture for 5789
+on:
+  push:
+    branches: [verify/zh-hans-5789-4757e73]
+permissions: {}
+jobs:
+  screen:
+    if: github.repository == 'xhay1122/CodexBar'
+    runs-on: macos-26
+    timeout-minutes: 3
+    steps:
+      - name: Check desktop capture on clean runner
+        run: |
+          swift --version
+          /usr/sbin/screencapture -x -R0,0,400,32 "$RUNNER_TEMP/bar.png"
+          sips -g pixelWidth "$RUNNER_TEMP/bar.png"
