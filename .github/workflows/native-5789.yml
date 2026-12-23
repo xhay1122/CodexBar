@@ -1,0 +1,69 @@
+name: Native Antigravity label proof
+on:
+  push:
+    branches: [verify/native-5789-xcode]
+    paths: [.github/workflows/native-5789.yml]
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: macos-26
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 4757e733f5768b1e9437692b92c5390af5f474e8
+          persist-credentials: false
+      - name: Supply synthetic quotas to debug proof entry only
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('Sources/CodexBar/Menu/MenuBarLayoutNativeProof.swift')
+          s=p.read_text().replace('import CodexBarCore','@testable import CodexBarCore')
+          f=Path('Tests/CodexBarTests/AntigravityQuotaSummaryTests.swift').read_text()
+          f=f[f.index('func antigravityQuotaSummaryJSON'):]
+          f=f[:f.index('\n}')+2]
+          s=s.replace('let data = MenuBarLayoutRenderData(','''let mixed = CommandLine.arguments.contains("--mixed")
+                      let json = antigravityQuotaSummaryJSON()
+                      let snapshot = try! AntigravityStatusProbe.parseQuotaSummaryResponse(Data(json.utf8)).toUsageSnapshot()
+                      let extras = (snapshot.extraRateWindows ?? []).map(MenuBarLayoutRenderExtra.init)
+                      let tokens: [MenuBarLayoutToken] = ["gemini-5h","gemini-weekly","3p-5h","3p-weekly"].map { .extraPercent(id: "antigravity-quota-summary-" + $0) }
+                      let rows = mixed ? [[tokens[0],tokens[1]],[tokens[2],tokens[3]]] : [[tokens[0]],[tokens[1]]]
+                      let data = MenuBarLayoutRenderData(''')
+          s=s.replace('provider: .codex','provider: .antigravity').replace('"Codex"','"Antigravity"').replace('tertiary: nil,','tertiary: nil, extraRateWindows: extras,').replace('showUsed: true','showUsed: false')
+          s=s.replace('[[.percent(window: .automatic), .pace(window: .weekly), .runsOutCompact]]','rows')
+          s=s.replace('let rendered = self.renderer.render(', 'let rendered = CodexBarLocalizationOverride.$appLanguage.withValue("zh-Hans") { self.renderer.render(').replace('verticalAdjustment: self.adjustment))','verticalAdjustment: self.adjustment)) }')
+          s=s.replace('let receipt =', '''DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                          guard let window = button.window, window.isVisible, let screen = NSScreen.screens.first else { return }
+                          let rect = window.convertToScreen(button.convert(button.bounds, to: nil))
+                          guard screen.frame.intersects(rect) else { return }
+                          let region = [Int(rect.minX),Int(screen.frame.maxY - rect.maxY),Int(rect.width.rounded(.up)),Int(rect.height.rounded(.up))].map { String($0) }.joined(separator: ",")
+                          try! region.write(toFile: ProcessInfo.processInfo.environment["REGION"]!, atomically: true, encoding: .utf8)
+                      }
+                      print(rendered.attributedTitle.string)
+                      let receipt =''')
+          p.write_text(s.replace('#endif','\n'+f+'\n#endif'))
+          PY
+          git diff --stat
+          bash Scripts/package_app.sh debug
+      - name: Capture visible native status button
+        run: |
+          mkdir proof
+          for mode in gemini mixed; do
+            export REGION="$RUNNER_TEMP/$mode.txt"
+            CodexBar.app/Contents/MacOS/CodexBar --menu-layout-proof "--$mode" -AppleLanguages '(zh-Hans)' &
+            pid=$!
+            for i in {1..15}; do test -s "$REGION" && break; sleep 1; done
+            test -s "$REGION"
+            screencapture -x -R"$(cat "$REGION")" "proof/$mode.png"
+            echo "PNG-$mode=$(base64 -i proof/$mode.png)"
+            kill "$pid"
+            wait "$pid" || true
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-status-items
+          path: proof/*.png
+          if-no-files-found: error
